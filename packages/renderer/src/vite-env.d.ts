@@ -26,15 +26,6 @@ interface GameSettings {
   devCdnEnvironment: "production" | "staging";
 }
 
-interface ReplayFile {
-  filename: string;
-  fullPath: string;
-  date?: Date;
-  player1?: string;
-  player2?: string;
-  isValidFormat: boolean;
-}
-
 interface NewsArticle {
   id: number;
   documentId: string;

@@ -99,15 +99,6 @@ export interface GameSettings {
   devCdnEnvironment: "production" | "staging";
 }
 
-export interface ReplayFile {
-  filename: string;
-  fullPath: string;
-  isValidFormat: boolean;
-  date?: Date;
-  player1?: string;
-  player2?: string;
-}
-
 export class GameUpdater implements AppModule {
   protected gameClientPath: string;
   private versionFilePath: string;

@@ -30,11 +30,6 @@
     "type": "boolean"
   },
   {
-    "key": "REPLAY_FILE_PATH",
-    "description": "Path to a replay file to load and play.",
-    "type": "string"
-  },
-  {
     "key": "WORLD_FADE",
     "description": "Activates the world fade effect during transitions.",
     "type": "boolean"

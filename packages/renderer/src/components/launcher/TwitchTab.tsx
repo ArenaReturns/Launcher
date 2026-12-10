@@ -2,12 +2,15 @@ import React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Users, Eye, RefreshCw, AlertCircle } from "lucide-react";
-import { useTwitchStreams } from "@/hooks/useTwitchStreams";
+import type { TwitchStreamsState } from "@/hooks/useTwitchStreams";
 import { system } from "@app/preload";
 
-export const TwitchTab: React.FC = () => {
-  const { streams, isLoading, error, refreshStreams } = useTwitchStreams();
-
+export const TwitchTab: React.FC<TwitchStreamsState> = ({
+  streams,
+  isLoading,
+  error,
+  refreshStreams,
+}) => {
   const formatThumbnailUrl = (templateUrl: string) => {
     // Replace {width} and {height} with 720p resolution
     return templateUrl.replace("{width}", "1280").replace("{height}", "720");
@@ -15,10 +18,6 @@ export const TwitchTab: React.FC = () => {
 
   const handleStreamClick = (userLogin: string) => {
     system.openExternal(`https://twitch.tv/${userLogin}`);
-  };
-
-  const handleRefresh = async () => {
-    await refreshStreams();
   };
 
   return (
@@ -35,7 +34,7 @@ export const TwitchTab: React.FC = () => {
             variant="outline"
             size="sm"
             className="bg-white/5 border-white/20 text-white hover:bg-white/10 cursor-pointer"
-            onClick={handleRefresh}
+            onClick={refreshStreams}
             disabled={isLoading}
           >
             <RefreshCw

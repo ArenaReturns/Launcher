@@ -2,82 +2,67 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import log from "@/utils/logger";
 import type { TwitchStream, TwitchApiResponse } from "@/types";
 
-interface UseTwitchStreamsReturn {
+export interface TwitchStreamsState {
   streams: TwitchStream[];
+  streamCount: number;
   isLoading: boolean;
   error: string | null;
   refreshStreams: () => Promise<void>;
 }
 
-export const useTwitchStreams = (): UseTwitchStreamsReturn => {
-  const [streams, setStreams] = useState<TwitchStream[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+const REFRESH_INTERVAL = 60_000;
+
+export const useTwitchStreams = (): TwitchStreamsState => {
+  const [data, setData] = useState<TwitchApiResponse>({ streams: [], stream_count: 0 });
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const pending = useRef<AbortController | null>(null);
 
-  const fetchStreams = async (): Promise<void> => {
+  const fetchStreams = useCallback(async (silent: boolean) => {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    if (!silent) setIsLoading(true);
+
     try {
-      setError(null);
       const response = await fetch(
-        "https://launcher.api.arenareturns.com/twitch/streams"
+        "https://launcher.api.arenareturns.com/twitch/streams",
+        { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) }
       );
+      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data: TwitchApiResponse = await response.json();
-
-      // Sort streams by viewer count (highest first)
-      const sortedStreams = data.streams.sort(
-        (a, b) => b.viewer_count - a.viewer_count
-      );
-      setStreams(sortedStreams);
+      const result: TwitchApiResponse = await response.json();
+      if (controller.signal.aborted) return;
+      result.streams.sort((a, b) => b.viewer_count - a.viewer_count);
+      setData(result);
+      setError(null);
     } catch (err) {
-      const errorMessage =
-        err instanceof Error ? err.message : "Unknown error occurred";
+      if (controller.signal.aborted) return;
       log.error("Failed to fetch Twitch streams:", err);
-      setError(errorMessage);
-    }
-  };
-
-  const refreshStreams = useCallback(async (): Promise<void> => {
-    setIsLoading(true);
-    try {
-      await fetchStreams();
+      setError(err instanceof Error ? err.message : "Unknown error occurred");
     } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  // Initial load
-  useEffect(() => {
-    refreshStreams();
-  }, [refreshStreams]);
-
-  // Auto-refresh every minute
-  useEffect(() => {
-    // Clear any existing interval
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-    }
-
-    // Set up auto-refresh every 60 seconds
-    intervalRef.current = setInterval(() => {
-      // Silently refresh without loading indicator
-      fetchStreams();
-    }, 60000);
-
-    // Cleanup interval on unmount
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
+      if (pending.current === controller) {
+        pending.current = null;
+        setIsLoading(false);
       }
-    };
+    }
   }, []);
+
+  const refreshStreams = useCallback(() => fetchStreams(false), [fetchStreams]);
+
+  useEffect(() => {
+    void refreshStreams();
+    const interval = window.setInterval(() => void fetchStreams(true), REFRESH_INTERVAL);
+    return () => {
+      window.clearInterval(interval);
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [fetchStreams, refreshStreams]);
 
   return {
-    streams,
+    streams: data.streams,
+    streamCount: data.stream_count ?? data.streams.length,
     isLoading,
     error,
     refreshStreams,

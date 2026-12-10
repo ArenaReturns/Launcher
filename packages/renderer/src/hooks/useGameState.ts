@@ -38,7 +38,6 @@ export interface GameStateActions {
   cancelDownload: () => Promise<void>;
   repairClient: () => Promise<void>;
   launchGame: () => Promise<void>;
-  launchReplayOffline: (replayPath: string) => Promise<void>;
   clearError: () => void;
 }
 
@@ -254,33 +253,6 @@ export function useGameState(): [GameState, GameStateActions] {
     }
   }, [state.canLaunch, updateState]);
 
-  // Launch replay offline (no CDN check)
-  const launchReplayOffline = useCallback(
-    async (replayPath: string) => {
-      // Only check if game is locally installed, no network check
-      if (!state.isInstalled) return;
-
-      try {
-        updateState({ isLaunching: true, error: null });
-        await gameClient.launchReplayOffline(replayPath);
-
-        setTimeout(() => {
-          updateState({ isLaunching: false });
-        }, 2000);
-      } catch (error) {
-        log.error("Failed to launch replay offline:", error);
-        updateState({
-          isLaunching: false,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Échec du lancement du replay",
-        });
-      }
-    },
-    [state.isInstalled, updateState]
-  );
-
   // Clear error
   const clearError = useCallback(() => {
     updateState({ error: null });
@@ -413,7 +385,6 @@ export function useGameState(): [GameState, GameStateActions] {
     cancelDownload,
     repairClient,
     launchGame,
-    launchReplayOffline,
     clearError,
   };
 
