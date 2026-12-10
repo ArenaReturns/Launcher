@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/dialog";
 import {
   FolderOpen,
-  Play,
   Wrench,
   HardDrive,
   Code,
@@ -350,14 +349,6 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
     }
   };
 
-  const handleOpenReplaysFolder = async () => {
-    try {
-      await gameClient.openReplaysFolder();
-    } catch (error) {
-      log.error("Failed to open replays folder:", error);
-    }
-  };
-
   const handleRepairClient = async () => {
     if (gameState.isDownloading || gameState.isRepairing) return;
 
@@ -413,15 +404,6 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
               >
                 <FolderOpen className="h-4 w-4 mr-2" />
                 Ouvrir le répertoire du jeu
-              </Button>
-
-              <Button
-                variant="outline"
-                className="w-full justify-start bg-white/5 border-white/20 text-white hover:bg-white/10 cursor-pointer"
-                onClick={handleOpenReplaysFolder}
-              >
-                <Play className="h-4 w-4 mr-2" />
-                Ouvrir le dossier des replays
               </Button>
 
               <Button

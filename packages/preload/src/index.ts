@@ -51,13 +51,9 @@ const gameUpdater = {
   openGameDirectory: () => ipcRenderer.invoke("gameUpdater:openGameDirectory"),
 };
 
-// Game client functions (launching, replays)
+// Game client functions
 const gameClient = {
   launchGame: () => ipcRenderer.invoke("gameClient:launchGame"),
-  openReplaysFolder: () => ipcRenderer.invoke("gameClient:openReplaysFolder"),
-  listReplays: () => ipcRenderer.invoke("gameClient:listReplays"),
-  launchReplayOffline: (replayPath: string) =>
-    ipcRenderer.invoke("gameClient:launchReplayOffline", replayPath),
   getGameArgumentsDescriptor: () =>
     ipcRenderer.invoke("gameClient:getGameArgumentsDescriptor"),
 };

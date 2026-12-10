@@ -1,13 +1,12 @@
 import { app, ipcMain } from "electron";
 import { join } from "path";
-import { chmodSync, existsSync, mkdirSync } from "fs";
+import { chmodSync, existsSync } from "fs";
 import { appendFile, chmod, readdir, readFile, stat } from "fs/promises";
 import { spawn } from "child_process";
 import log from "electron-log";
 import {
   GameSettings,
   GameUpdater,
-  ReplayFile,
   getPlatformManifestEntry,
 } from "./GameUpdater.js";
 import type { AppModule } from "../AppModule.js";
@@ -78,13 +77,6 @@ export class GameClient implements AppModule {
 
     // Register GameClient-specific IPC handlers
     ipcMain.handle("gameClient:launchGame", () => this.launchGame());
-    ipcMain.handle("gameClient:openReplaysFolder", () =>
-      this.openReplaysFolder(),
-    );
-    ipcMain.handle("gameClient:listReplays", () => this.listReplays());
-    ipcMain.handle("gameClient:launchReplayOffline", (_e, path) =>
-      this.launchReplayOffline(path),
-    );
     ipcMain.handle("gameClient:getGameArgumentsDescriptor", () =>
       this.getGameArgumentsDescriptor(),
     );
@@ -123,79 +115,9 @@ export class GameClient implements AppModule {
       await this.ensureDevModeProxy();
     }
 
-    await this.startJavaProcess({
-      mainClass: "com.ankamagames.dofusarena.client.DofusArenaClient",
-      settings: this.currentSettings || undefined,
-    });
+    await this.startJavaProcess();
   }
 
-  async openReplaysFolder(): Promise<void> {
-    const { shell } = await import("electron");
-    const replaysPath = join(this.gameClientPath, "game", "replays");
-
-    mkdirSync(replaysPath, { recursive: true });
-
-    try {
-      await shell.openPath(replaysPath);
-    } catch (error) {
-      throw new Error(
-        `Failed to open replays folder: ${
-          error instanceof Error ? error.message : "Unknown error"
-        }`,
-      );
-    }
-  }
-
-  async listReplays(): Promise<ReplayFile[]> {
-    const replaysPath = join(this.gameClientPath, "game", "replays");
-    const { readdir } = await import("fs/promises");
-    mkdirSync(replaysPath, { recursive: true });
-
-    try {
-      const files = await readdir(replaysPath);
-      const replayFiles: ReplayFile[] = [];
-
-      for (const filename of files) {
-        if (!filename.toLowerCase().endsWith(".rda")) continue;
-        const fullPath = join(replaysPath, filename);
-        replayFiles.push(this.parseReplayFilename(filename, fullPath));
-      }
-
-      replayFiles.sort((a, b) => {
-        if (a.date && b.date) return b.date.getTime() - a.date.getTime();
-        if (a.date) return -1;
-        if (b.date) return 1;
-        return a.filename.localeCompare(b.filename);
-      });
-
-      return replayFiles;
-    } catch (error) {
-      log.error("Failed to list replays:", error);
-      return [];
-    }
-  }
-
-  async launchReplayOffline(replayPath: string): Promise<void> {
-    // Only check if game is installed locally, no CDN check
-    const gameDir = join(this.gameClientPath, "game");
-    const coreJarPath = join(gameDir, "core.jar");
-
-    if (!existsSync(gameDir) || !existsSync(coreJarPath)) {
-      throw new Error("Game is not installed");
-    }
-
-    if (!existsSync(replayPath)) {
-      throw new Error("Replay file not found");
-    }
-
-    await this.startJavaProcess({
-      mainClass: "com.ankamagames.dofusarena.client.DofusArenaReplayPlayer",
-      settings: this.currentSettings || undefined,
-      extraArgs: [`-REPLAY_FILE_PATH=${replayPath}`],
-    });
-  }
-
-  // ---------------- Private helpers ----------------
   private async ensureDevModeProxy(): Promise<void> {
     const gameConfigPath = join(
       this.gameClientPath,
@@ -233,20 +155,12 @@ export class GameClient implements AppModule {
     }
   }
 
-  private async startJavaProcess(options: {
-    mainClass: string;
-    settings?: GameSettings;
-    extraArgs?: string[];
-  }): Promise<void> {
-    const { mainClass, settings, extraArgs = [] } = options;
-    const fullGameArgs = [
-      ...(this.currentSettings?.devGameArgs
-        ? splitCommandLineArgs(this.currentSettings.devGameArgs).map(
-            (arg) => `-${arg}`,
-          )
-        : []),
-      ...extraArgs,
-    ];
+  private async startJavaProcess(): Promise<void> {
+    const settings = this.currentSettings;
+    const mainClass = "com.ankamagames.dofusarena.client.DofusArenaClient";
+    const fullGameArgs = settings?.devGameArgs
+      ? splitCommandLineArgs(settings.devGameArgs).map((arg) => `-${arg}`)
+      : [];
     const gameDir = join(this.gameClientPath, "game");
     const libDir = join(this.gameClientPath, "lib");
     const jreDir = join(this.gameClientPath, "jre");
@@ -449,55 +363,6 @@ export class GameClient implements AppModule {
       log.error("Failed to load arguments descriptor:", error);
       return null;
     }
-  }
-
-  private parseReplayFilename(filename: string, fullPath: string): ReplayFile {
-    const replayFile: ReplayFile = {
-      filename,
-      fullPath,
-      isValidFormat: false,
-    } as ReplayFile;
-
-    try {
-      const nameWithoutExt = filename.replace(/\.rda$/i, "");
-      const parts = nameWithoutExt.split("_");
-
-      if (parts.length >= 3) {
-        let datePartIndex = -1;
-        let datePart = "";
-        for (let i = 0; i < parts.length; i++) {
-          if (parts[i].length === 10 && /^\d{10}$/.test(parts[i])) {
-            datePartIndex = i;
-            datePart = parts[i];
-            break;
-          }
-        }
-        if (datePartIndex >= 0 && datePart.length === 10) {
-          const year = 2000 + parseInt(datePart.substring(0, 2));
-          const month = parseInt(datePart.substring(2, 4)) - 1;
-          const day = parseInt(datePart.substring(4, 6));
-          const hour = parseInt(datePart.substring(6, 8));
-          const minute = parseInt(datePart.substring(8, 10));
-          const date = new Date(year, month, day, hour, minute);
-          const now = new Date();
-          if (!isNaN(date.getTime()) && date <= now) {
-            replayFile.date = date;
-            if (datePartIndex + 1 < parts.length) {
-              const playersPart = parts.slice(datePartIndex + 1).join("_");
-              const playerMatch = playersPart.match(/^(.+)_VS_(.+)$/);
-              if (playerMatch) {
-                replayFile.player1 = playerMatch[1].replace(/-/g, " ");
-                replayFile.player2 = playerMatch[2].replace(/-/g, " ");
-                replayFile.isValidFormat = true;
-              }
-            }
-          }
-        }
-      }
-    } catch (error) {
-      log.warn(`Failed to parse replay filename ${filename}:`, error);
-    }
-    return replayFile;
   }
 }
 

@@ -4,7 +4,7 @@ import { SettingsMenu } from "./SettingsMenu";
 import { Navigation } from "./launcher/Navigation";
 import { GameTab } from "./launcher/GameTab";
 import { TwitchTab } from "./launcher/TwitchTab";
-import { ReplaysTab } from "./launcher/ReplaysTab";
+import { useTwitchStreams } from "@/hooks/useTwitchStreams";
 import {
   Dialog,
   DialogContent,
@@ -26,6 +26,7 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
   updateStatus,
   initialSettings,
 }) => {
+  const twitch = useTwitchStreams();
   const [activeTab, setActiveTab] = useState("game");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [showDevModeDialog, setShowDevModeDialog] = useState(false);
@@ -88,15 +89,18 @@ export const MainLauncher: React.FC<MainLauncherProps> = ({
         <TitleBar onSettingsClick={() => setIsSettingsOpen(true)} />
 
         {/* Navigation */}
-        <Navigation activeTab={activeTab} onTabChange={setActiveTab} />
+        <Navigation
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          streamCount={twitch.error ? 0 : twitch.streamCount}
+        />
 
         {/* Main Content */}
         <div className="flex-1 px-6 pb-6 overflow-hidden">
           {activeTab === "game" && (
             <GameTab updateStatus={updateStatus} settings={settings} />
           )}
-          {activeTab === "replays" && <ReplaysTab />}
-          {activeTab === "twitch" && <TwitchTab />}
+          {activeTab === "twitch" && <TwitchTab {...twitch} />}
         </div>
 
         {/* Settings Menu */}
