@@ -231,7 +231,7 @@ export class GameClient implements AppModule {
 
     if (process.platform === "darwin") {
       // GLFW requires the JVM's main thread to be the first macOS thread.
-      javaArgs.push("-XstartOnFirstThread");
+      javaArgs.push("-XstartOnFirstThread", "-Djava.awt.headless=true");
     }
 
     if (settings?.devModeEnabled && settings?.devExtraJavaArgs) {
